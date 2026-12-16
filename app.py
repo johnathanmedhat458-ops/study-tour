@@ -535,7 +535,11 @@ threading.Thread(target=_run_flask_background, daemon=True).start()
 
 with gr.Blocks(title="Study Tour") as demo:
     gr.HTML(
-        '<iframe src="http://127.0.0.1:5000/" style="width:100%;height:95vh;border:none;"></iframe>'
+        '<div style="text-align:center;padding:24px;font-family:sans-serif;">'
+        '<h3>تطبيق Study Tour يعمل في الخلفية</h3>'
+        '<p>تُدار المسارات والواجهات عبر Flask مع دعم Gemini API.</p>'
+        '<p style="font-size:0.9em;opacity:0.85;">ملاحظة: إذا كنت تفتح التطبيق من متصفح خارجي، استخدم رابط الـ Space العام الخاص بك للوصول إلى مسارات Flask مباشرة.</p>'
+        '</div>'
     )
 
 if __name__ == "__main__":
