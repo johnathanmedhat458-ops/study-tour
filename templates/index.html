@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Study Tour</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&family=Cairo:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}"
+    />
+  </head>
+  <body data-google-client-id="{{ google_client_id }}">
+    <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+
+    <aside id="nav-drawer" class="nav-drawer" aria-label="القائمة الجانبية">
+      <div class="drawer-top">
+        <div>
+          <div class="brand-title">Study Tour</div>
+          <div class="brand-sub">جولة مذاكرة ذكية مع ملفاتك</div>
+        </div>
+        <button
+          type="button"
+          id="close-drawer-btn"
+          class="icon-btn"
+          title="إغلاق القائمة"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="drawer-tabs">
+        <button type="button" class="drawer-tab active" data-tab="history">
+          History
+        </button>
+        <button type="button" class="drawer-tab" data-tab="settings">
+          الإعدادات
+        </button>
+      </div>
+
+      <div id="tab-history" class="drawer-panel">
+        <button type="button" id="new-chat-btn" class="new-chat-btn">
+          + جلسة مذاكرة جديدة
+        </button>
+        <div id="sync-status" class="sync-status">
+          غير متصل بحساب جوجل (حفظ محلي)
+        </div>
+        <div class="section-label">سجل الجلسات (History)</div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+
+      <div id="tab-settings" class="drawer-panel hidden">
+        <div class="settings-box">
+          <div class="settings-title">المظهر (Theme)</div>
+          <div class="theme-switch-row">
+            <button
+              type="button"
+              id="theme-dark-btn"
+              class="theme-choice-btn active"
+            >
+              داكن (Dark)
+            </button>
+            <button type="button" id="theme-light-btn" class="theme-choice-btn">
+              فاتح (Light)
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-box">
+          <div class="settings-title">حساب جوجل ومزامنة الهيستوري (Sync)</div>
+          <div id="google-account-card" class="google-account-card hidden">
+            <img id="google-avatar" class="google-avatar hidden" alt="Avatar" />
+            <div class="google-user-meta">
+              <div id="google-user-name" class="google-user-name"></div>
+              <div id="google-user-email" class="google-user-email"></div>
+            </div>
+            <button
+              type="button"
+              id="google-signout-btn"
+              class="google-signout-btn"
+            >
+              خروج
+            </button>
+          </div>
+          <div
+            id="google-signin-container"
+            class="google-signin-container"
+          ></div>
+          <div id="google-config-note" class="settings-hint"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="app-shell">
+      <main class="chat-main">
+        <header class="chat-header">
+          <div class="header-top">
+            <div class="header-left-group">
+              <button
+                type="button"
+                id="menu-toggle-btn"
+                class="hamburger-btn"
+                aria-label="فتح القائمة"
+              >
+                <span></span>
+                <span></span>
+                <span></span>
+              </button>
+              <h1 id="chat-title" class="chat-title">جلسة مذاكرة جديدة</h1>
+            </div>
+
+            <div class="header-right-group">
+              <input
+                type="text"
+                id="topic-input"
+                class="topic-input"
+                placeholder="تركيز الجولة (مثلاً: ملخص، أسئلة، شرح مبسط)..."
+              />
+
+              <div id="header-google-auth" class="header-google-auth">
+                <div
+                  id="header-google-signin"
+                  class="header-google-signin"
+                ></div>
+                <div id="header-google-user" class="header-google-user hidden">
+                  <img
+                    id="header-google-avatar"
+                    class="header-google-avatar hidden"
+                    alt="Avatar"
+                  />
+                  <span
+                    id="header-google-name"
+                    class="header-google-name"
+                  ></span>
+                  <button
+                    type="button"
+                    id="header-google-signout-btn"
+                    class="header-signout-mini"
+                  >
+                    خروج
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pdf-bar">
+            <label for="pdf-input" class="pdf-label">رفع ملف PDF</label>
+            <input type="file" id="pdf-input" accept="application/pdf,.pdf" />
+            <span id="pdf-status" class="pdf-status"
+              >لم يتم اختيار ملف PDF بعد</span
+            >
+
+            <label for="images-input" class="pdf-label">رفع صور ملخصات</label>
+            <input
+              type="file"
+              id="images-input"
+              accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+              multiple
+            />
+            <span id="images-status" class="pdf-status"
+              >لم يتم اختيار صور بعد</span
+            >
+          </div>
+        </header>
+
+        <div id="messages" class="messages"></div>
+
+        <div id="typing-indicator" class="typing-indicator hidden">
+          جاري إعداد الإجابة...
+        </div>
+
+        <div class="chips-bar">
+          <button
+            type="button"
+            class="chip"
+            data-prompt="لخّص لي أهم النقاط والمفاهيم في هذا الملف أو الصور بشكل منظم."
+          >
+            تلخيص سريع
+          </button>
+          <button type="button" class="chip" id="quiz-chip">كويز تفاعلي</button>
+          <button
+            type="button"
+            class="chip"
+            data-prompt="اشرح هذا الجزء بأسلوب مبسط مع أمثلة واضحة."
+          >
+            شرح مبسط
+          </button>
+        </div>
+
+        <form id="chat-form" class="chat-form" novalidate>
+          <input
+            type="text"
+            id="message-input"
+            class="message-input"
+            placeholder="اكتب سؤالك أو اطلب شرحًا من ملف الـ PDF أو صور الملخصات..."
+            autocomplete="off"
+          />
+          <button type="submit" id="send-btn" class="send-btn">إرسال</button>
+        </form>
+      </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>
