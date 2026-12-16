@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import urllib.parse
 import urllib.request
 from io import BytesIO
 from pathlib import Path
@@ -9,12 +10,13 @@ from flask import Flask, jsonify, render_template, request
 from google import genai
 from google.genai import types
 from pypdf import PdfReader
+import gradio as gr
 
 load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 if not API_KEY:
-    raise RuntimeError("لم يتم العثور على GEMINI_API_KEY في ملف .env")
+    raise RuntimeError("لم يتم العثور على GEMINI_API_KEY في ملف .env أو متغيرات البيئة")
 
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 
@@ -518,16 +520,16 @@ def api_quiz():
         cleanup_uploaded_file(uploaded_name)
 
 
-if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
-    import gradio as gr
-
-with gr.Blocks() as demo:
+with gr.Blocks(title="Study Tour") as demo:
     gr.HTML(
-        '<iframe src="/" style="width:100%;height:90vh;border:none;"></iframe>'
+        '<iframe src="/" style="width:100%;height:95vh;border:none;"></iframe>'
     )
 
 app = gr.mount_gradio_app(app, demo, path="/gradio")
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=7860)
+    is_hf = bool(os.getenv("SPACE_ID") or os.getenv("GRADIO_SERVER_PORT"))
+    if is_hf:
+        demo.launch(server_name="0.0.0.0", server_port=7860)
+    else:
+        app.run(host="127.0.0.1", port=5000, debug=True)
