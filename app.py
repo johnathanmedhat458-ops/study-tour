@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+import threading
 import urllib.parse
 import urllib.request
 from io import BytesIO
@@ -520,16 +521,16 @@ def api_quiz():
         cleanup_uploaded_file(uploaded_name)
 
 
+def _run_flask_background():
+    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
+
+
+threading.Thread(target=_run_flask_background, daemon=True).start()
+
 with gr.Blocks(title="Study Tour") as demo:
     gr.HTML(
-        '<iframe src="/" style="width:100%;height:95vh;border:none;"></iframe>'
+        '<iframe src="http://127.0.0.1:5000/" style="width:100%;height:95vh;border:none;"></iframe>'
     )
 
-app = gr.mount_gradio_app(app, demo, path="/gradio")
-
 if __name__ == "__main__":
-    is_hf = bool(os.getenv("SPACE_ID") or os.getenv("GRADIO_SERVER_PORT"))
-    if is_hf:
-        demo.launch(server_name="0.0.0.0", server_port=7860)
-    else:
-        app.run(host="127.0.0.1", port=5000, debug=True)
+    demo.launch(server_name="0.0.0.0", server_port=7860)
