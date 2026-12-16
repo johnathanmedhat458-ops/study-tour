@@ -1,3 +1,7 @@
+gradio
 Flask
 gunicorn
 python-dotenv
+google-genai
+pypdf
+google-auth
