@@ -7,13 +7,10 @@ from io import BytesIO
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi.middleware.wsgi import WSGIMiddleware
 from flask import Flask, jsonify, render_template, request
 from google import genai
 from google.genai import types
 from pypdf import PdfReader
-import gradio as gr
-import spaces
 
 load_dotenv()
 
@@ -523,27 +520,6 @@ def api_quiz():
         cleanup_uploaded_file(uploaded_name)
 
 
-@spaces.GPU(duration=10)
-def _zero_gpu_placeholder():
-    return "ok"
-
-
-with gr.Blocks(title="Study Tour") as demo:
-    gr.HTML(
-        """
-        <div style="width: 100%; height: 92vh;">
-            <iframe
-                id="study-tour-frame"
-                src="/app/"
-                style="width: 100%; height: 100%; border: none; border-radius: 12px;"
-                allow="camera; microphone; clipboard-read; clipboard-write"
-            ></iframe>
-        </div>
-        """
-    )
-
-demo.app.mount("/app", WSGIMiddleware(flask_app))
-
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
-    demo.launch(server_name="0.0.0.0", server_port=port)
+    flask_app.run(host="0.0.0.0", port=port, threaded=True)
