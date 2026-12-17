@@ -534,11 +534,28 @@ with gr.Blocks(title="Study Tour") as demo:
         <div style="width: 100%; height: 92vh;">
             <iframe
                 id="study-tour-frame"
-                src="/app/"
+                src="about:blank"
                 style="width: 100%; height: 100%; border: none; border-radius: 12px;"
                 allow="camera; microphone; clipboard-read; clipboard-write"
             ></iframe>
         </div>
+        <script>
+            (function() {
+                function loadStudyTour() {
+                    var frame = document.getElementById("study-tour-frame");
+                    if (frame && frame.getAttribute("src") === "about:blank") {
+                        frame.setAttribute("src", "/app/");
+                    }
+                }
+                if (document.readyState === "complete") {
+                    setTimeout(loadStudyTour, 300);
+                } else {
+                    window.addEventListener("load", function() {
+                        setTimeout(loadStudyTour, 300);
+                    });
+                }
+            })();
+        </script>
         """
     )
 
