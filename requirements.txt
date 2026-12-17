@@ -6,3 +6,4 @@ google-genai
 pypdf
 google-auth
 spaces
+uvicorn
