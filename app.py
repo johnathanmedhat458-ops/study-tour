@@ -7,10 +7,11 @@ from io import BytesIO
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
 from google import genai
 from google.genai import types
 from pypdf import PdfReader
+import gradio as gr
+import spaces
 
 load_dotenv()
 
@@ -28,26 +29,17 @@ MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024
 MAX_EXTRACTED_CHARS = 120000
 INLINE_PDF_LIMIT_BYTES = 20 * 1024 * 1024
 
-ALLOWED_IMAGE_MIMES = {
-    "image/png",
-    "image/jpeg",
-    "image/jpg",
-    "image/webp",
+ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+MIME_BY_EXT = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
 }
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 DATA_DIR.mkdir(exist_ok=True)
 USERS_STORE_PATH = DATA_DIR / "user_histories.json"
-
-flask_app = Flask(__name__)
-flask_app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + (15 * 1024 * 1024)
-
-
-@flask_app.errorhandler(413)
-def file_too_large(_error):
-    return jsonify({
-        "error": f"حجم الملفات المرفوعة يتجاوز الحد المسموح به وهو {MAX_FILE_MB} MB."
-    }), 413
 
 
 def load_store() -> dict:
@@ -68,7 +60,7 @@ def save_store(store: dict) -> None:
 
 def verify_google_id_token(credential: str) -> dict:
     if not credential:
-        raise ValueError("لم يتم إرسال رمز تسجيل الدخول من جوجل.")
+        raise ValueError("من فضلك أدخل رمز Google ID Token أو بيانات الحساب.")
 
     try:
         from google.oauth2 import id_token
@@ -94,13 +86,16 @@ def verify_google_id_token(credential: str) -> dict:
         return payload
 
 
-def read_pdf_bytes(file_storage) -> bytes:
-    if not file_storage or not file_storage.filename:
-        return b""
-    pdf_bytes = file_storage.read()
+def read_pdf_bytes_from_path(pdf_path: str | None) -> tuple[bytes, str]:
+    if not pdf_path:
+        return b"", ""
+    p = Path(pdf_path)
+    if not p.exists() or not p.is_file():
+        return b"", ""
+    pdf_bytes = p.read_bytes()
     if len(pdf_bytes) > MAX_FILE_BYTES:
         raise ValueError(f"حجم ملف الـ PDF يتجاوز {MAX_FILE_MB} MB.")
-    return pdf_bytes
+    return pdf_bytes, p.name
 
 
 def extract_pdf_text_from_bytes(pdf_bytes: bytes, max_chars: int = MAX_EXTRACTED_CHARS) -> str:
@@ -151,33 +146,27 @@ def build_pdf_content_part(pdf_bytes: bytes):
                 pass
 
 
-def build_image_parts(image_files) -> list:
+def build_image_parts_from_paths(image_paths: list[str] | None) -> list:
     parts = []
-    if not image_files:
+    if not image_paths:
         return parts
 
-    for img in image_files:
-        if not img or not img.filename:
+    for img_path in image_paths:
+        if not img_path:
             continue
-        raw = img.read()
+        p = Path(img_path)
+        if not p.exists() or not p.is_file():
+            continue
+        raw = p.read_bytes()
         if not raw:
             continue
         if len(raw) > MAX_FILE_BYTES:
-            raise ValueError(f"حجم الصورة '{img.filename}' يتجاوز {MAX_FILE_MB} MB.")
+            raise ValueError(f"حجم الصورة '{p.name}' يتجاوز {MAX_FILE_MB} MB.")
 
-        mime = (img.mimetype or "").lower().strip()
-        if mime == "image/jpg":
-            mime = "image/jpeg"
-        if mime not in ALLOWED_IMAGE_MIMES:
-            ext = os.path.splitext(img.filename)[1].lower()
-            ext_map = {
-                ".png": "image/png",
-                ".jpg": "image/jpeg",
-                ".jpeg": "image/jpeg",
-                ".webp": "image/webp",
-            }
-            mime = ext_map.get(ext, "image/jpeg")
-
+        ext = p.suffix.lower()
+        if ext not in ALLOWED_IMAGE_EXTS:
+            ext = ".jpeg"
+        mime = MIME_BY_EXT.get(ext, "image/jpeg")
         parts.append(types.Part.from_bytes(data=raw, mime_type=mime))
 
     return parts
@@ -204,119 +193,45 @@ def detect_language_from_text(text: str) -> str:
     return "en" if en_count > ar_count else "ar"
 
 
-@flask_app.route("/")
-def index():
-    return render_template("index.html", google_client_id=GOOGLE_CLIENT_ID)
+@spaces.GPU(duration=10)
+def _zero_gpu_warmup():
+    return "ready"
 
 
-@flask_app.route("/api/auth/google", methods=["POST"])
-def api_auth_google():
-    try:
-        body = request.get_json(silent=True) or {}
-        credential = (body.get("credential") or "").strip()
-        payload = verify_google_id_token(credential)
+def run_chat_turn(
+    message: str,
+    topic: str,
+    chat_history: list,
+    pdf_path: str | None,
+    image_paths: list[str] | None,
+    user_id: str,
+):
+    message = (message or "").strip()
+    topic = (topic or "").strip()
+    history = list(chat_history or [])
 
-        user_id = payload["sub"]
-        user_info = {
-            "id": user_id,
-            "name": payload.get("name") or payload.get("email") or "مستخدم جوجل",
-            "email": payload.get("email") or "",
-            "picture": payload.get("picture") or "",
-        }
+    if not message:
+        return history, "", "⚠️ من فضلك اكتب سؤالك أولاً."
 
-        store = load_store()
-        existing = store.get(user_id) or {}
-        sessions = existing.get("sessions") if isinstance(existing.get("sessions"), list) else []
-        theme = existing.get("theme") if existing.get("theme") in ("dark", "light") else "dark"
-
-        store[user_id] = {
-            "user": user_info,
-            "sessions": sessions,
-            "theme": theme,
-        }
-        save_store(store)
-
-        return jsonify({
-            "user": user_info,
-            "sessions": sessions,
-            "theme": theme,
-        })
-    except ValueError as ve:
-        return jsonify({"error": str(ve)}), 400
-    except Exception as e:
-        return jsonify({"error": f"تعذر التحقق من حساب جوجل: {str(e)}"}), 500
-
-
-@flask_app.route("/api/sync/history", methods=["GET", "POST"])
-def api_sync_history():
-    try:
-        if request.method == "GET":
-            user_id = (request.args.get("user_id") or "").strip()
-            if not user_id:
-                return jsonify({"error": "معرف المستخدم مطلوب."}), 400
-            store = load_store()
-            record = store.get(user_id)
-            if not record:
-                return jsonify({"sessions": [], "theme": "dark"})
-            return jsonify({
-                "sessions": record.get("sessions") or [],
-                "theme": record.get("theme") or "dark",
-            })
-
-        body = request.get_json(silent=True) or {}
-        user_id = (body.get("user_id") or "").strip()
-        sessions = body.get("sessions")
-        theme = body.get("theme")
-
-        if not user_id:
-            return jsonify({"error": "يجب تسجيل الدخول بحساب جوجل لمزامنة الهيستوري."}), 401
-        if not isinstance(sessions, list):
-            return jsonify({"error": "صيغة سجل الجلسات غير صالحة."}), 400
-
-        store = load_store()
-        record = store.get(user_id) or {"user": {"id": user_id}, "sessions": [], "theme": "dark"}
-        record["sessions"] = sessions
-        if theme in ("dark", "light"):
-            record["theme"] = theme
-        store[user_id] = record
-        save_store(store)
-
-        return jsonify({"ok": True, "count": len(sessions)})
-    except Exception as e:
-        return jsonify({"error": f"حدث خطأ أثناء مزامنة الهيستوري: {str(e)}"}), 500
-
-
-@flask_app.route("/api/chat", methods=["POST"])
-def api_chat():
     uploaded_name = None
     try:
-        message = (request.form.get("message") or "").strip()
-        topic = (request.form.get("topic") or "").strip()
-        history_raw = request.form.get("history") or "[]"
-        pdf_file = request.files.get("pdf")
-        image_files = request.files.getlist("images")
-
-        if not message:
-            return jsonify({"error": "من فضلك اكتب رسالتك أولاً."}), 400
-
-        try:
-            history = json.loads(history_raw)
-            if not isinstance(history, list):
-                history = []
-        except Exception:
-            history = []
-
-        has_pdf_upload = bool(pdf_file and pdf_file.filename)
-        pdf_bytes = read_pdf_bytes(pdf_file)
+        pdf_bytes, pdf_name = read_pdf_bytes_from_path(pdf_path)
+        has_pdf_upload = bool(pdf_bytes and pdf_name)
         pdf_text = extract_pdf_text_from_bytes(pdf_bytes) if pdf_bytes else ""
-        image_parts = build_image_parts(image_files)
+        image_parts = build_image_parts_from_paths(image_paths)
 
         history_lines = []
-        for item in history[-8:]:
-            role = "المستخدم" if item.get("role") == "user" else "المساعد"
-            txt = (item.get("text") or "").strip()
-            if txt:
-                history_lines.append(f"{role}: {txt}")
+        for turn in history[-8:]:
+            if isinstance(turn, dict):
+                role = "المستخدم" if turn.get("role") == "user" else "المساعد"
+                txt = (turn.get("content") or "").strip()
+                if txt:
+                    history_lines.append(f"{role}: {txt}")
+            elif isinstance(turn, (list, tuple)) and len(turn) == 2:
+                if turn[0]:
+                    history_lines.append(f"المستخدم: {turn[0]}")
+                if turn[1]:
+                    history_lines.append(f"المساعد: {turn[1]}")
         history_block = "\n".join(history_lines)
 
         system_prompt = (
@@ -364,64 +279,58 @@ def api_chat():
         )
 
         reply_text = (response.text or "").strip()
-        reply_text = reply_text.replace("يتم تجميع إجابتك من جيميناي", "").replace("يتم تجميع إجابتك", "").strip()
+        reply_text = (
+            reply_text.replace("يتم تجميع إجابتك من جيميناي", "")
+            .replace("يتم تجميع إجابتك", "")
+            .strip()
+        )
         if not reply_text:
             reply_text = "لم أتمكن من استخراج رد نصي، جرّب إعادة صياغة سؤالك."
 
-        return jsonify({"reply": reply_text})
+        history.append({"role": "user", "content": message})
+        history.append({"role": "assistant", "content": reply_text})
+
+        if user_id and user_id.strip():
+            store = load_store()
+            uid = user_id.strip()
+            rec = store.get(uid) or {"user": {"id": uid}, "sessions": [], "theme": "dark"}
+            rec["sessions"] = history[-60:]
+            store[uid] = rec
+            save_store(store)
+
+        return history, "", "✅ تم إرسال الرد بنجاح."
 
     except ValueError as ve:
-        return jsonify({"error": str(ve)}), 400
+        return history, message, f"⚠️ {ve}"
     except Exception as e:
-        return jsonify({"error": f"حدث خطأ أثناء الاتصال بـ Gemini API: {str(e)}"}), 500
+        return history, message, f"❌ حدث خطأ أثناء الاتصال بـ Gemini API: {e}"
     finally:
         cleanup_uploaded_file(uploaded_name)
 
 
-@flask_app.route("/api/quiz", methods=["POST"])
-def api_quiz():
+def generate_quiz_data(
+    topic: str,
+    num_questions: int,
+    difficulty: str,
+    pdf_path: str | None,
+    image_paths: list[str] | None,
+):
+    topic = (topic or "").strip()
+    num_q = max(1, min(int(num_questions or 6), 30))
+    diff = (difficulty or "medium").strip().lower()
+    if diff not in ("easy", "medium", "hard"):
+        diff = "medium"
+
     uploaded_name = None
     try:
-        topic = (request.form.get("topic") or "").strip()
-        num_questions = int(request.form.get("num_questions") or 6)
-        num_questions = max(1, min(num_questions, 30))
-        difficulty = (request.form.get("difficulty") or "medium").strip().lower()
-        if difficulty not in ("easy", "medium", "hard"):
-            difficulty = "medium"
-
-        selected_sources_raw = request.form.get("selected_sources") or ""
-        selected_sources = [
-            s.strip() for s in selected_sources_raw.split("||") if s.strip()
-        ]
-        use_source_filter = len(selected_sources) > 0
-
-        nonce = (request.form.get("nonce") or "").strip()
-        pdf_file = request.files.get("pdf")
-        image_files = request.files.getlist("images")
-
-        include_pdf = True
-        if use_source_filter and pdf_file and pdf_file.filename:
-            include_pdf = f"pdf:{pdf_file.filename}" in selected_sources
-
-        has_pdf_upload = bool(include_pdf and pdf_file and pdf_file.filename)
-        pdf_bytes = read_pdf_bytes(pdf_file) if has_pdf_upload else b""
+        pdf_bytes, pdf_name = read_pdf_bytes_from_path(pdf_path)
+        has_pdf_upload = bool(pdf_bytes and pdf_name)
         pdf_text = extract_pdf_text_from_bytes(pdf_bytes) if pdf_bytes else ""
-
-        filtered_images = []
-        for idx, img in enumerate(image_files):
-            if not img or not img.filename:
-                continue
-            src_key = f"img:{idx}:{img.filename}"
-            if not use_source_filter or src_key in selected_sources:
-                filtered_images.append(img)
-
-        image_parts = build_image_parts(filtered_images)
+        image_parts = build_image_parts_from_paths(image_paths)
         has_images = len(image_parts) > 0
 
         if not topic and not has_pdf_upload and not has_images:
-            return jsonify({
-                "error": "اختر مصدراً واحداً على الأقل (PDF أو صور) أو اكتب تركيز الجلسة أولاً لتوليد الكويز التفاعلي."
-            }), 400
+            return [], "⚠️ اكتب تركيز الجلسة أو ارفع ملف PDF أو صوراً أولاً لتوليد الكويز."
 
         use_visual_pdf = bool(has_pdf_upload and pdf_bytes and len(pdf_text) < 80)
         detected_lang = detect_language_from_text(pdf_text or topic)
@@ -447,7 +356,7 @@ def api_quiz():
             "easy": "Difficulty level: EASY — focus on direct definitions, core facts, and straightforward recall.",
             "medium": "Difficulty level: MEDIUM — balance direct understanding with applied concepts and comparisons.",
             "hard": "Difficulty level: HARD — focus on deep analysis, tricky distinctions, edge cases, and multi-step reasoning.",
-        }[difficulty]
+        }[diff]
 
         context_parts = [difficulty_guide]
         if topic:
@@ -460,11 +369,10 @@ def api_quiz():
             context_parts.append(f"Generate questions directly from the {len(image_parts)} attached study summary image(s).")
 
         quiz_prompt = (
-            f"Create a fresh, diverse multiple-choice quiz (MCQ) of {num_questions} questions "
+            f"Create a fresh, diverse multiple-choice quiz (MCQ) of {num_q} questions "
             "covering different points/concepts from the content below without repeating generic questions.\n"
             f"{lang_instruction}\n"
-            + (f"Request variation token: {nonce}\n" if nonce else "")
-            + "Return ONLY valid JSON with no extra text and no ```json fences in this exact format:\n"
+            "Return ONLY valid JSON with no extra text and no ```json fences in this exact format:\n"
             "{\n"
             '  "language": "ar or en",\n'
             '  "questions": [\n'
@@ -498,28 +406,187 @@ def api_quiz():
 
         questions = data.get("questions")
         if not isinstance(questions, list) or not questions:
-            return jsonify({"error": "لم يتمكن النموذج من توليد أسئلة صالحة، جرّب مرة أخرى."}), 500
+            return [], "⚠️ لم يتمكن النموذج من توليد أسئلة صالحة، جرّب مرة أخرى."
 
-        if data.get("language") in ("ar", "en"):
-            lang = data.get("language")
-        elif has_images or use_visual_pdf:
-            first_q = f"{questions[0].get('question', '')} {' '.join(questions[0].get('options') or [])}"
-            lang = detect_language_from_text(first_q)
-        else:
-            lang = detected_lang
-
-        return jsonify({"questions": questions, "language": lang})
+        return questions, f"✅ تم توليد {len(questions)} سؤالاً بنجاح."
 
     except ValueError as ve:
-        return jsonify({"error": str(ve)}), 400
+        return [], f"⚠️ {ve}"
     except json.JSONDecodeError:
-        return jsonify({"error": "حدث خطأ في تنسيق بيانات الكويز من النموذج، جرّب مرة أخرى."}), 500
+        return [], "⚠️ حدث خطأ في تنسيق بيانات الكويز من النموذج، جرّب مرة أخرى."
     except Exception as e:
-        return jsonify({"error": f"حدث خطأ أثناء إنشاء الكويز: {str(e)}"}), 500
+        return [], f"❌ حدث خطأ أثناء إنشاء الكويز: {e}"
     finally:
         cleanup_uploaded_file(uploaded_name)
 
 
+def format_quiz_for_display(questions: list) -> str:
+    if not questions:
+        return "لا يوجد كويز مولّد بعد. اختر مصدراً أو موضوعاً واضغط **توليد الكويز**."
+
+    lines = []
+    for idx, q in enumerate(questions, start=1):
+        q_text = q.get("question", "")
+        opts = q.get("options") or []
+        ans_idx = q.get("answer_index", 0)
+        exp = q.get("explanation", "")
+
+        lines.append(f"### السؤال {idx}: {q_text}")
+        for o_idx, opt in enumerate(opts):
+            marker = "✅" if o_idx == ans_idx else "•"
+            lines.append(f"{marker} **({o_idx + 1})** {opt}")
+        if exp:
+            lines.append(f"> **الشرح:** {exp}")
+        lines.append("---")
+
+    return "\n".join(lines)
+
+
+def on_generate_quiz(topic, num_q, difficulty, pdf_path, image_paths):
+    questions, status = generate_quiz_data(topic, num_q, difficulty, pdf_path, image_paths)
+    return questions, format_quiz_for_display(questions), status
+
+
+def link_or_sync_account(credential_or_email: str, user_id_input: str):
+    raw_val = (credential_or_email or "").strip()
+    uid_val = (user_id_input or "").strip()
+
+    if not raw_val and not uid_val:
+        return "", "⚠️ أدخل Google ID Token أو معرّف مستخدم للمزامنة.", []
+
+    try:
+        if raw_val.startswith("eyJ") and "." in raw_val:
+            payload = verify_google_id_token(raw_val)
+            uid = payload["sub"]
+            name = payload.get("name") or payload.get("email") or "مستخدم جوجل"
+            email = payload.get("email") or ""
+            store = load_store()
+            existing = store.get(uid) or {}
+            sessions = existing.get("sessions") if isinstance(existing.get("sessions"), list) else []
+            store[uid] = {
+                "user": {"id": uid, "name": name, "email": email},
+                "sessions": sessions,
+                "theme": existing.get("theme") or "dark",
+            }
+            save_store(store)
+            return uid, f"✅ تم التحقق ومزامنة الحساب: {name} ({email})", sessions
+
+        uid = uid_val or raw_val
+        store = load_store()
+        rec = store.get(uid)
+        if not rec:
+            store[uid] = {"user": {"id": uid, "name": uid}, "sessions": [], "theme": "dark"}
+            save_store(store)
+            return uid, f"✅ تم إنشاء ومزامنة ملف السجل للمستخدم: {uid}", []
+
+        sessions = rec.get("sessions") if isinstance(rec.get("sessions"), list) else []
+        return uid, f"✅ تم تحميل السجل المحفوظ للمستخدم: {uid} ({len(sessions)} رسالة)", sessions
+
+    except Exception as e:
+        return uid_val, f"⚠️ تعذر التحقق: {e}", []
+
+
+with gr.Blocks(title="Study Tour") as demo:
+    quiz_state = gr.State([])
+    active_user_id = gr.State("")
+
+    gr.Markdown("# 📚 Study Tour — مساعد المذاكرة الذكي")
+    gr.Markdown("اشرح دروسك، ارفع ملفات **PDF** أو **صور الملخصات**، وولّد **كويزات تفاعلية** مع حفظ ومزامنة السجل.")
+
+    with gr.Row():
+        with gr.Column(scale=1):
+            gr.Markdown("### ⚙️ إعدادات الجلسة والملفات")
+            topic_input = gr.Textbox(
+                label="تركيز الجلسة / الموضوع (اختياري)",
+                placeholder="مثال: الفصل الأول - النهايات أو شبكات الحاسب",
+            )
+            pdf_input = gr.File(
+                label="ملف PDF (حتى 200 MB)",
+                file_types=[".pdf"],
+                type="filepath",
+            )
+            images_input = gr.Files(
+                label="صور الملخصات أو الملاحظات",
+                file_types=["image"],
+                type="filepath",
+            )
+
+            with gr.Accordion("👤 حساب جوجل ومزامنة السجل", open=False):
+                auth_token_input = gr.Textbox(
+                    label="Google ID Token أو معرّف سريع",
+                    placeholder="الصق ID Token أو اكتب معرّفك...",
+                    type="password",
+                )
+                user_id_box = gr.Textbox(
+                    label="معرّف المستخدم النشط (User ID)",
+                    interactive=True,
+                )
+                sync_btn = gr.Button("🔄 تحقق ومزامنة السجل")
+                auth_status = gr.Markdown("")
+
+        with gr.Column(scale=2):
+            with gr.Tabs():
+                with gr.Tab("💬 الشات والمذاكرة"):
+                    chatbot = gr.Chatbot(
+                        label="محادثة Study Tour",
+                        height=420,
+                    )
+                    msg_input = gr.Textbox(
+                        label="اكتب سؤالك هنا",
+                        placeholder="اشرح لي النقطة دي ببساطة أو لخّص الملف المرفق...",
+                        lines=2,
+                    )
+                    with gr.Row():
+                        send_btn = gr.Button("إرسال 🚀", variant="primary")
+                        clear_btn = gr.Button("مسح المحادثة 🗑️")
+                    chat_status = gr.Markdown("")
+
+                with gr.Tab("📝 الكويز التفاعلي"):
+                    with gr.Row():
+                        num_q_slider = gr.Slider(
+                            minimum=1,
+                            maximum=20,
+                            value=6,
+                            step=1,
+                            label="عدد الأسئلة",
+                        )
+                        difficulty_dd = gr.Dropdown(
+                            choices=["easy", "medium", "hard"],
+                            value="medium",
+                            label="مستوى الصعوبة",
+                        )
+                    gen_quiz_btn = gr.Button("🎯 توليد الكويز", variant="primary")
+                    quiz_status = gr.Markdown("")
+                    quiz_output = gr.Markdown(value=format_quiz_for_display([]))
+
+    send_btn.click(
+        fn=run_chat_turn,
+        inputs=[msg_input, topic_input, chatbot, pdf_input, images_input, active_user_id],
+        outputs=[chatbot, msg_input, chat_status],
+    )
+    msg_input.submit(
+        fn=run_chat_turn,
+        inputs=[msg_input, topic_input, chatbot, pdf_input, images_input, active_user_id],
+        outputs=[chatbot, msg_input, chat_status],
+    )
+    clear_btn.click(
+        fn=lambda: ([], "تم مسح المحادثة الحالية."),
+        inputs=None,
+        outputs=[chatbot, chat_status],
+    )
+
+    gen_quiz_btn.click(
+        fn=on_generate_quiz,
+        inputs=[topic_input, num_q_slider, difficulty_dd, pdf_input, images_input],
+        outputs=[quiz_state, quiz_output, quiz_status],
+    )
+
+    sync_btn.click(
+        fn=link_or_sync_account,
+        inputs=[auth_token_input, user_id_box],
+        outputs=[active_user_id, auth_status, chatbot],
+    )
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
-    flask_app.run(host="0.0.0.0", port=port, threaded=True)
+    demo.launch(server_name="0.0.0.0", server_port=port)
