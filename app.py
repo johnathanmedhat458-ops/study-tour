@@ -522,25 +522,30 @@ def api_quiz():
         cleanup_uploaded_file(uploaded_name)
 
 
+from fastapi.middleware.wsgi import WSGIMiddleware
+
+
 @spaces.GPU(duration=10)
 def _gpu_warmup():
-    return "ok"
+    return "ZeroGPU ready"
 
-
-def _run_flask_background():
-    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
-
-
-threading.Thread(target=_run_flask_background, daemon=True).start()
 
 with gr.Blocks(title="Study Tour") as demo:
     gr.HTML(
-        '<div style="text-align:center;padding:24px;font-family:sans-serif;">'
-        '<h3>تطبيق Study Tour يعمل في الخلفية</h3>'
-        '<p>تُدار المسارات والواجهات عبر Flask مع دعم Gemini API.</p>'
-        '<p style="font-size:0.9em;opacity:0.85;">ملاحظة: إذا كنت تفتح التطبيق من متصفح خارجي، استخدم رابط الـ Space العام الخاص بك للوصول إلى مسارات Flask مباشرة.</p>'
-        '</div>'
+        """
+        <div style="width: 100%; height: 92vh;">
+            <iframe
+                src="/app/"
+                style="width: 100%; height: 100%; border: none; border-radius: 12px;"
+                allow="camera; microphone; clipboard-read; clipboard-write"
+            ></iframe>
+        </div>
+        """
     )
 
+demo.app.mount("/app", WSGIMiddleware(app))
+
+
 if __name__ == "__main__":
-    demo.launch(server_name="0.0.0.0", server_port=7860)
+    port = int(os.environ.get("PORT", 7860))
+    demo.launch(server_name="0.0.0.0", server_port=port)
