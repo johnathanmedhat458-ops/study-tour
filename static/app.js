@@ -6,10 +6,23 @@ const QUESTION_COUNTS = [6, 10, 15, 20, 25, 30];
 const DIFFICULTY_LEVELS = [
   { id: "easy", label: "سهل" },
   { id: "medium", label: "متوسط" },
-  { id: "hard", label: "صعب" }
+  { id: "hard", label: "صعب" },
 ];
 
-const GOOGLE_CLIENT_ID = (document.body.getAttribute("data-google-client-id") || "").trim();
+const GOOGLE_CLIENT_ID = (
+  document.body.getAttribute("data-google-client-id") || ""
+).trim();
+
+const BASE_PATH = (() => {
+  const attr = (document.body.getAttribute("data-base-path") || "").trim();
+  if (attr) return attr.replace(/\/+$/, "");
+  return window.location.pathname.startsWith("/app") ? "/app" : "";
+})();
+
+function apiUrl(path) {
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  return `${BASE_PATH}${cleanPath}`;
+}
 
 const navDrawer = document.getElementById("nav-drawer");
 const drawerBackdrop = document.getElementById("drawer-backdrop");
@@ -29,14 +42,18 @@ const googleAvatar = document.getElementById("google-avatar");
 const googleUserName = document.getElementById("google-user-name");
 const googleUserEmail = document.getElementById("google-user-email");
 const googleSignoutBtn = document.getElementById("google-signout-btn");
-const googleSigninContainer = document.getElementById("google-signin-container");
+const googleSigninContainer = document.getElementById(
+  "google-signin-container",
+);
 const googleConfigNote = document.getElementById("google-config-note");
 
 const headerGoogleSignin = document.getElementById("header-google-signin");
 const headerGoogleUser = document.getElementById("header-google-user");
 const headerGoogleAvatar = document.getElementById("header-google-avatar");
 const headerGoogleName = document.getElementById("header-google-name");
-const headerGoogleSignoutBtn = document.getElementById("header-google-signout-btn");
+const headerGoogleSignoutBtn = document.getElementById(
+  "header-google-signout-btn",
+);
 
 const chatForm = document.getElementById("chat-form");
 const messageInput = document.getElementById("message-input");
@@ -60,7 +77,7 @@ let googleUser = null;
 let syncTimer = null;
 let lastQuizSettings = {
   numQuestions: 6,
-  difficulty: "medium"
+  difficulty: "medium",
 };
 
 function openDrawer() {
@@ -78,14 +95,17 @@ function switchDrawerTab(tabName) {
     btn.classList.toggle("active", btn.getAttribute("data-tab") === tabName);
   });
   if (tabHistory) tabHistory.classList.toggle("hidden", tabName !== "history");
-  if (tabSettings) tabSettings.classList.toggle("hidden", tabName !== "settings");
+  if (tabSettings)
+    tabSettings.classList.toggle("hidden", tabName !== "settings");
 }
 
 function applyTheme(theme) {
   currentTheme = theme === "light" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", currentTheme);
-  if (themeDarkBtn) themeDarkBtn.classList.toggle("active", currentTheme === "dark");
-  if (themeLightBtn) themeLightBtn.classList.toggle("active", currentTheme === "light");
+  if (themeDarkBtn)
+    themeDarkBtn.classList.toggle("active", currentTheme === "dark");
+  if (themeLightBtn)
+    themeLightBtn.classList.toggle("active", currentTheme === "light");
   try {
     localStorage.setItem(THEME_KEY, currentTheme);
   } catch (e) {}
@@ -100,8 +120,10 @@ function loadSavedTheme() {
     }
   } catch (e) {}
   document.documentElement.setAttribute("data-theme", currentTheme);
-  if (themeDarkBtn) themeDarkBtn.classList.toggle("active", currentTheme === "dark");
-  if (themeLightBtn) themeLightBtn.classList.toggle("active", currentTheme === "light");
+  if (themeDarkBtn)
+    themeDarkBtn.classList.toggle("active", currentTheme === "dark");
+  if (themeLightBtn)
+    themeLightBtn.classList.toggle("active", currentTheme === "light");
 }
 
 function createDefaultSession() {
@@ -113,9 +135,9 @@ function createDefaultSession() {
     messages: [
       {
         role: "ai",
-        text: "أهلًا بك! ارفع ملف PDF أو صور ملخصاتك ثم اكتب سؤالك أو اضغط على (كويز تفاعلي) لبدء الجولة."
-      }
-    ]
+        text: "أهلًا بك! ارفع ملف PDF أو صور ملخصاتك ثم اكتب سؤالك أو اضغط على (كويز تفاعلي) لبدء الجولة.",
+      },
+    ],
   };
 }
 
@@ -138,14 +160,14 @@ async function syncHistoryToCloud() {
     syncStatusEl.textContent = "جاري مزامنة الهيستوري مع حساب جوجل...";
   }
   try {
-    const res = await fetch("/api/sync/history", {
+    const res = await fetch(apiUrl("/api/sync/history"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         user_id: googleUser.id,
         sessions,
-        theme: currentTheme
-      })
+        theme: currentTheme,
+      }),
     });
     const data = await res.json();
     if (res.ok && data.ok) {
@@ -195,7 +217,8 @@ function loadLocalSessions() {
 function renderGoogleAccountUI() {
   if (googleUser && googleUser.id) {
     if (googleAccountCard) googleAccountCard.classList.remove("hidden");
-    if (googleUserName) googleUserName.textContent = googleUser.name || "حساب جوجل";
+    if (googleUserName)
+      googleUserName.textContent = googleUser.name || "حساب جوجل";
     if (googleUserEmail) googleUserEmail.textContent = googleUser.email || "";
     if (googleAvatar) {
       if (googleUser.picture) {
@@ -209,7 +232,8 @@ function renderGoogleAccountUI() {
 
     if (headerGoogleUser) headerGoogleUser.classList.remove("hidden");
     if (headerGoogleName) {
-      headerGoogleName.textContent = googleUser.name || googleUser.email || "حساب جوجل";
+      headerGoogleName.textContent =
+        googleUser.name || googleUser.email || "حساب جوجل";
     }
     if (headerGoogleAvatar) {
       if (googleUser.picture) {
@@ -239,10 +263,10 @@ function renderGoogleAccountUI() {
 
 async function handleGoogleCredentialResponse(response) {
   try {
-    const res = await fetch("/api/auth/google", {
+    const res = await fetch(apiUrl("/api/auth/google"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential: response.credential })
+      body: JSON.stringify({ credential: response.credential }),
     });
     const data = await res.json();
     if (!res.ok || data.error) {
@@ -277,7 +301,8 @@ async function handleGoogleCredentialResponse(response) {
 function initGoogleSignIn() {
   if (!GOOGLE_CLIENT_ID) {
     if (googleConfigNote) {
-      googleConfigNote.textContent = "أضف GOOGLE_CLIENT_ID في ملف .env لتفعيل زر الدخول بحساب جوجل.";
+      googleConfigNote.textContent =
+        "أضف GOOGLE_CLIENT_ID في ملف .env لتفعيل زر الدخول بحساب جوجل.";
     }
     return;
   }
@@ -289,7 +314,7 @@ function initGoogleSignIn() {
       clearInterval(timer);
       window.google.accounts.id.initialize({
         client_id: GOOGLE_CLIENT_ID,
-        callback: handleGoogleCredentialResponse
+        callback: handleGoogleCredentialResponse,
       });
 
       if (googleSigninContainer) {
@@ -298,7 +323,7 @@ function initGoogleSignIn() {
           theme: currentTheme === "light" ? "outline" : "filled_black",
           size: "large",
           text: "signin_with",
-          shape: "pill"
+          shape: "pill",
         });
       }
 
@@ -308,12 +333,13 @@ function initGoogleSignIn() {
           theme: currentTheme === "light" ? "outline" : "filled_black",
           size: "medium",
           text: "signin_with",
-          shape: "pill"
+          shape: "pill",
         });
       }
 
       if (googleConfigNote) {
-        googleConfigNote.textContent = "يتم ربط سجل الجلسات (History) بحسابك تلقائياً.";
+        googleConfigNote.textContent =
+          "يتم ربط سجل الجلسات (History) بحسابك تلقائياً.";
       }
     } else if (attempts >= 40) {
       clearInterval(timer);
@@ -329,7 +355,9 @@ async function restoreGoogleSessionIfPresent() {
     if (!parsedUser || !parsedUser.id) return;
     googleUser = parsedUser;
 
-    const res = await fetch(`/api/sync/history?user_id=${encodeURIComponent(googleUser.id)}`);
+    const res = await fetch(
+      apiUrl(`/api/sync/history?user_id=${encodeURIComponent(googleUser.id)}`),
+    );
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data.sessions) && data.sessions.length > 0) {
@@ -362,6 +390,7 @@ function getActiveSession() {
 }
 
 function appendMessageEl(role, text) {
+  if (!messagesEl) return;
   const div = document.createElement("div");
   div.className = `msg ${role === "user" ? "user" : "ai"}`;
   div.textContent = text;
@@ -370,6 +399,7 @@ function appendMessageEl(role, text) {
 }
 
 function updatePdfStatus() {
+  if (!pdfStatus) return;
   const sess = getActiveSession();
   const file = pdfInput && pdfInput.files && pdfInput.files[0];
 
@@ -385,17 +415,22 @@ function updatePdfStatus() {
 
 function updateImagesStatus() {
   if (!imagesStatus) return;
-  const files = imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
+  const files =
+    imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
   if (files.length === 0) {
     imagesStatus.textContent = "لم يتم اختيار صور بعد";
     return;
   }
-  const names = files.slice(0, 2).map((f) => f.name).join("، ");
+  const names = files
+    .slice(0, 2)
+    .map((f) => f.name)
+    .join("، ");
   const extra = files.length > 2 ? ` (+${files.length - 2})` : "";
   imagesStatus.textContent = `الصور المحددة (${files.length}): ${names}${extra}`;
 }
 
 function renderHistory() {
+  if (!historyList) return;
   historyList.innerHTML = "";
   sessions.forEach((sess) => {
     const item = document.createElement("div");
@@ -448,6 +483,7 @@ function renderHistory() {
 }
 
 function renderMessages() {
+  if (!messagesEl) return;
   const sess = getActiveSession();
   messagesEl.innerHTML = "";
   (sess.messages || []).forEach((m) => appendMessageEl(m.role, m.text));
@@ -456,8 +492,8 @@ function renderMessages() {
 
 function renderAll() {
   const sess = getActiveSession();
-  chatTitle.textContent = sess.title || "جلسة مذاكرة جديدة";
-  topicInput.value = sess.topic || "";
+  if (chatTitle) chatTitle.textContent = sess.title || "جلسة مذاكرة جديدة";
+  if (topicInput) topicInput.value = sess.topic || "";
   if (pdfInput) pdfInput.value = "";
   if (imagesInput) imagesInput.value = "";
   updatePdfStatus();
@@ -470,21 +506,22 @@ function getAvailableSources() {
   const sess = getActiveSession();
   const sources = [];
   const file = pdfInput && pdfInput.files && pdfInput.files[0];
-  const imgFiles = imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
+  const imgFiles =
+    imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
 
   if (file) {
     sources.push({
       id: `pdf:${file.name}`,
       name: file.name,
       type: "PDF",
-      selectable: true
+      selectable: true,
     });
   } else if (sess && sess.pdfName) {
     sources.push({
       id: `cached_pdf:${sess.pdfName}`,
       name: `${sess.pdfName} (أعد رفعه من شريط PDF لتضمينه)`,
       type: "PDF سابق",
-      selectable: false
+      selectable: false,
     });
   }
 
@@ -493,27 +530,35 @@ function getAvailableSources() {
       id: `img:${idx}:${img.name}`,
       name: img.name,
       type: "صورة ملخص",
-      selectable: true
+      selectable: true,
     });
   });
 
   return sources;
 }
 
-async function requestQuizWithConfig({ numQuestions, difficulty, selectedSourceIds }) {
+async function requestQuizWithConfig({
+  numQuestions,
+  difficulty,
+  selectedSourceIds,
+}) {
   const file = pdfInput && pdfInput.files && pdfInput.files[0];
-  const imgFiles = imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
+  const imgFiles =
+    imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
 
   if (file && file.size > MAX_PDF_MB * 1024 * 1024) {
     return { error: `حجم الملف يتجاوز ${MAX_PDF_MB} MB.` };
   }
 
   const formData = new FormData();
-  formData.append("topic", topicInput.value.trim());
+  formData.append("topic", topicInput ? topicInput.value.trim() : "");
   formData.append("num_questions", String(numQuestions || 6));
   formData.append("difficulty", difficulty || "medium");
   formData.append("selected_sources", (selectedSourceIds || []).join("||"));
-  formData.append("nonce", `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  formData.append(
+    "nonce",
+    `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+  );
 
   if (file) {
     formData.append("pdf", file);
@@ -523,9 +568,9 @@ async function requestQuizWithConfig({ numQuestions, difficulty, selectedSourceI
   });
 
   try {
-    const res = await fetch("/api/quiz", {
+    const res = await fetch(apiUrl("/api/quiz"), {
       method: "POST",
-      body: formData
+      body: formData,
     });
     const data = await res.json();
 
@@ -535,7 +580,7 @@ async function requestQuizWithConfig({ numQuestions, difficulty, selectedSourceI
 
     return {
       questions: data.questions || [],
-      language: data.language || "ar"
+      language: data.language || "ar",
     };
   } catch (err) {
     return { error: "حدث خطأ في الاتصال أثناء إنشاء الكويز." };
@@ -551,7 +596,9 @@ function openQuizSetupModal() {
   let selectedCount = lastQuizSettings.numQuestions;
   let selectedDifficulty = lastQuizSettings.difficulty;
   const availableSources = getAvailableSources();
-  const selectableIds = availableSources.filter((s) => s.selectable).map((s) => s.id);
+  const selectableIds = availableSources
+    .filter((s) => s.selectable)
+    .map((s) => s.id);
   const checkedIds = new Set(selectableIds);
 
   const overlay = document.createElement("div");
@@ -583,11 +630,12 @@ function openQuizSetupModal() {
     }
   });
 
-  const sourcesHtml = availableSources.length > 0
-    ? availableSources
-        .map((src) => {
-          const isChecked = checkedIds.has(src.id);
-          return `
+  const sourcesHtml =
+    availableSources.length > 0
+      ? availableSources
+          .map((src) => {
+            const isChecked = checkedIds.has(src.id);
+            return `
             <label class="quiz-source-item">
               <input
                 type="checkbox"
@@ -600,9 +648,9 @@ function openQuizSetupModal() {
               <span class="quiz-source-badge">${src.type}</span>
             </label>
           `;
-        })
-        .join("")
-    : `<div class="quiz-settings-hint">لا توجد ملفات أو صور مرفوعة حالياً؛ سيتم الاعتماد على تركيز الجلسة إن وُجد.</div>`;
+          })
+          .join("")
+      : `<div class="quiz-settings-hint">لا توجد ملفات أو صور مرفوعة حالياً؛ سيتم الاعتماد على تركيز الجلسة إن وُجد.</div>`;
 
   card.innerHTML = `
     <div class="quiz-header">
@@ -616,7 +664,8 @@ function openQuizSetupModal() {
       <div class="quiz-settings-label">عدد الأسئلة</div>
       <div class="quiz-pills-grid" id="quiz-count-pills">
         ${QUESTION_COUNTS.map(
-          (cnt) => `<button type="button" class="quiz-pill-btn ${cnt === selectedCount ? "active" : ""}" data-count="${cnt}">${cnt}</button>`
+          (cnt) =>
+            `<button type="button" class="quiz-pill-btn ${cnt === selectedCount ? "active" : ""}" data-count="${cnt}">${cnt}</button>`,
         ).join("")}
       </div>
     </div>
@@ -625,7 +674,8 @@ function openQuizSetupModal() {
       <div class="quiz-settings-label">صعوبة الكويز</div>
       <div class="quiz-pills-grid" id="quiz-diff-pills">
         ${DIFFICULTY_LEVELS.map(
-          (lvl) => `<button type="button" class="quiz-pill-btn ${lvl.id === selectedDifficulty ? "active" : ""}" data-diff="${lvl.id}">${lvl.label}</button>`
+          (lvl) =>
+            `<button type="button" class="quiz-pill-btn ${lvl.id === selectedDifficulty ? "active" : ""}" data-diff="${lvl.id}">${lvl.label}</button>`,
         ).join("")}
       </div>
     </div>
@@ -640,14 +690,18 @@ function openQuizSetupModal() {
     </div>
   `;
 
-  card.querySelector("#quiz-setup-exit-btn").addEventListener("click", closeSetup);
+  card
+    .querySelector("#quiz-setup-exit-btn")
+    .addEventListener("click", closeSetup);
 
   card.querySelectorAll("#quiz-count-pills .quiz-pill-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       selectedCount = Number(btn.getAttribute("data-count"));
-      card.querySelectorAll("#quiz-count-pills .quiz-pill-btn").forEach((el) => {
-        el.classList.toggle("active", el === btn);
-      });
+      card
+        .querySelectorAll("#quiz-count-pills .quiz-pill-btn")
+        .forEach((el) => {
+          el.classList.toggle("active", el === btn);
+        });
     });
   });
 
@@ -662,13 +716,13 @@ function openQuizSetupModal() {
 
   const startBtn = card.querySelector("#start-configured-quiz-btn");
   startBtn.addEventListener("click", async () => {
-    const chosenSources = Array.from(card.querySelectorAll(".quiz-src-checkbox:checked")).map(
-      (cb) => cb.value
-    );
+    const chosenSources = Array.from(
+      card.querySelectorAll(".quiz-src-checkbox:checked"),
+    ).map((cb) => cb.value);
 
     lastQuizSettings = {
       numQuestions: selectedCount,
-      difficulty: selectedDifficulty
+      difficulty: selectedDifficulty,
     };
 
     startBtn.disabled = true;
@@ -677,7 +731,7 @@ function openQuizSetupModal() {
     const result = await requestQuizWithConfig({
       numQuestions: selectedCount,
       difficulty: selectedDifficulty,
-      selectedSourceIds: chosenSources
+      selectedSourceIds: chosenSources,
     });
 
     if (result.error) {
@@ -693,7 +747,7 @@ function openQuizSetupModal() {
     renderInteractiveQuiz(result.questions, result.language, {
       numQuestions: selectedCount,
       difficulty: selectedDifficulty,
-      selectedSourceIds: chosenSources
+      selectedSourceIds: chosenSources,
     });
   });
 }
@@ -707,7 +761,9 @@ function renderInteractiveQuiz(questions, lang = "ar", activeConfig = null) {
   const configToReuse = activeConfig || {
     numQuestions: questions.length,
     difficulty: lastQuizSettings.difficulty,
-    selectedSourceIds: getAvailableSources().filter((s) => s.selectable).map((s) => s.id)
+    selectedSourceIds: getAvailableSources()
+      .filter((s) => s.selectable)
+      .map((s) => s.id),
   };
 
   const existingOverlay = document.getElementById("quiz-overlay");
@@ -818,8 +874,12 @@ function renderInteractiveQuiz(questions, lang = "ar", activeConfig = null) {
       }
 
       const verdictText = isEn
-        ? (isCorrect ? "Correct answer!" : "Incorrect answer.")
-        : (isCorrect ? "إجابة صحيحة!" : "إجابة غير صحيحة.");
+        ? isCorrect
+          ? "Correct answer!"
+          : "Incorrect answer."
+        : isCorrect
+          ? "إجابة صحيحة!"
+          : "إجابة غير صحيحة.";
 
       feedbackBox.classList.remove("hidden");
       feedbackBox.innerHTML = `
@@ -832,8 +892,12 @@ function renderInteractiveQuiz(questions, lang = "ar", activeConfig = null) {
       nextBtn.className = "quiz-next-btn";
       nextBtn.textContent =
         currentIndex + 1 < questions.length
-          ? (isEn ? "Next Question" : "السؤال التالي")
-          : (isEn ? "Show Final Score" : "عرض النتيجة النهائية");
+          ? isEn
+            ? "Next Question"
+            : "السؤال التالي"
+          : isEn
+            ? "Show Final Score"
+            : "عرض النتيجة النهائية";
 
       nextBtn.addEventListener("click", () => {
         currentIndex += 1;
@@ -856,7 +920,8 @@ function renderInteractiveQuiz(questions, lang = "ar", activeConfig = null) {
 
           const radius = 64;
           const circumference = 2 * Math.PI * radius;
-          const targetOffset = circumference - (clampedPct / 100) * circumference;
+          const targetOffset =
+            circumference - (clampedPct / 100) * circumference;
 
           const doneTitle = isEn ? "Quiz Finished" : "انتهى الكويز";
           const fractionText = isEn
@@ -907,7 +972,9 @@ function renderInteractiveQuiz(questions, lang = "ar", activeConfig = null) {
             });
           });
 
-          card.querySelector("#quiz-exit-end-btn").addEventListener("click", closeQuiz);
+          card
+            .querySelector("#quiz-exit-end-btn")
+            .addEventListener("click", closeQuiz);
 
           const newQuizBtn = card.querySelector("#new-quiz-btn");
           newQuizBtn.addEventListener("click", async () => {
@@ -925,7 +992,11 @@ function renderInteractiveQuiz(questions, lang = "ar", activeConfig = null) {
             }
 
             closeQuiz();
-            renderInteractiveQuiz(result.questions, result.language, configToReuse);
+            renderInteractiveQuiz(
+              result.questions,
+              result.language,
+              configToReuse,
+            );
           });
         }
       });
@@ -943,7 +1014,8 @@ async function sendPrompt(text) {
 
   const sess = getActiveSession();
   const file = pdfInput && pdfInput.files && pdfInput.files[0];
-  const imgFiles = imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
+  const imgFiles =
+    imagesInput && imagesInput.files ? Array.from(imagesInput.files) : [];
 
   if (file && file.size > MAX_PDF_MB * 1024 * 1024) {
     appendMessageEl("ai", `حجم الملف يتجاوز ${MAX_PDF_MB} MB.`);
@@ -954,31 +1026,33 @@ async function sendPrompt(text) {
     sess.pdfName = file.name;
     if (sess.title === "جلسة مذاكرة جديدة") {
       sess.title = file.name.replace(/\.pdf$/i, "");
-      chatTitle.textContent = sess.title;
+      if (chatTitle) chatTitle.textContent = sess.title;
     }
   } else if (imgFiles.length > 0 && sess.title === "جلسة مذاكرة جديدة") {
     sess.title = imgFiles[0].name.replace(/\.[^.]+$/, "");
-    chatTitle.textContent = sess.title;
+    if (chatTitle) chatTitle.textContent = sess.title;
   } else if (sess.title === "جلسة مذاكرة جديدة") {
     sess.title = cleanText.slice(0, 32);
-    chatTitle.textContent = sess.title;
+    if (chatTitle) chatTitle.textContent = sess.title;
   }
 
-  sess.topic = topicInput.value.trim();
+  sess.topic = topicInput ? topicInput.value.trim() : "";
   sess.messages.push({ role: "user", text: cleanText });
   appendMessageEl("user", cleanText);
   persistSessions();
   renderHistory();
 
-  messageInput.value = "";
-  sendBtn.disabled = true;
-  typingIndicator.textContent = "جاري إعداد الإجابة...";
-  typingIndicator.classList.remove("hidden");
+  if (messageInput) messageInput.value = "";
+  if (sendBtn) sendBtn.disabled = true;
+  if (typingIndicator) {
+    typingIndicator.textContent = "جاري إعداد الإجابة...";
+    typingIndicator.classList.remove("hidden");
+  }
 
   const formData = new FormData();
   formData.append("message", cleanText);
   formData.append("topic", sess.topic);
-  formData.append("history", JSON.stringify(sess.messages));
+  formData.append("history", JSON.stringify(sess.messages.slice(-10)));
   if (file) {
     formData.append("pdf", file);
   }
@@ -987,111 +1061,114 @@ async function sendPrompt(text) {
   });
 
   try {
-    const res = await fetch("/api/chat", {
+    const res = await fetch(apiUrl("/api/chat"), {
       method: "POST",
-      body: formData
+      body: formData,
     });
     const data = await res.json();
+    const replyText =
+      !res.ok || data.error
+        ? data.error || "تعذر الحصول على رد من السيرفر."
+        : data.reply || data.response || data.answer || "تم استلام الرد.";
 
-    const reply = !res.ok || data.error
-      ? (data.error || "تعذر إرسال الرسالة.")
-      : (data.reply || "لم يتم استلام رد.");
-
-    sess.messages.push({ role: "ai", text: reply });
-    appendMessageEl("ai", reply);
+    sess.messages.push({ role: "ai", text: replyText });
+    appendMessageEl("ai", replyText);
     persistSessions();
   } catch (err) {
-    const errMsg = "حدث خطأ في الاتصال بالسيرفر.";
-    sess.messages.push({ role: "ai", text: errMsg });
-    appendMessageEl("ai", errMsg);
+    const errText = "حدث خطأ في الاتصال بالسيرفر أثناء إرسال الرسالة.";
+    sess.messages.push({ role: "ai", text: errText });
+    appendMessageEl("ai", errText);
     persistSessions();
   } finally {
-    sendBtn.disabled = false;
-    typingIndicator.classList.add("hidden");
+    if (sendBtn) sendBtn.disabled = false;
+    if (typingIndicator) typingIndicator.classList.add("hidden");
   }
 }
 
-if (menuToggleBtn) menuToggleBtn.addEventListener("click", openDrawer);
-if (closeDrawerBtn) closeDrawerBtn.addEventListener("click", closeDrawer);
-if (drawerBackdrop) drawerBackdrop.addEventListener("click", closeDrawer);
+function bindAppEvents() {
+  if (menuToggleBtn) menuToggleBtn.addEventListener("click", openDrawer);
+  if (closeDrawerBtn) closeDrawerBtn.addEventListener("click", closeDrawer);
+  if (drawerBackdrop) drawerBackdrop.addEventListener("click", closeDrawer);
 
-drawerTabs.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    switchDrawerTab(btn.getAttribute("data-tab"));
+  drawerTabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchDrawerTab(btn.getAttribute("data-tab"));
+    });
   });
-});
 
-if (themeDarkBtn) themeDarkBtn.addEventListener("click", () => applyTheme("dark"));
-if (themeLightBtn) themeLightBtn.addEventListener("click", () => applyTheme("light"));
+  if (themeDarkBtn)
+    themeDarkBtn.addEventListener("click", () => applyTheme("dark"));
+  if (themeLightBtn)
+    themeLightBtn.addEventListener("click", () => applyTheme("light"));
 
-if (googleSignoutBtn) googleSignoutBtn.addEventListener("click", signOutGoogle);
-if (headerGoogleSignoutBtn) headerGoogleSignoutBtn.addEventListener("click", signOutGoogle);
+  if (googleSignoutBtn)
+    googleSignoutBtn.addEventListener("click", signOutGoogle);
+  if (headerGoogleSignoutBtn)
+    headerGoogleSignoutBtn.addEventListener("click", signOutGoogle);
 
-newChatBtn.addEventListener("click", () => {
-  const fresh = createDefaultSession();
-  sessions.unshift(fresh);
-  activeSessionId = fresh.id;
-  persistSessions();
-  renderAll();
-  closeDrawer();
-});
-
-topicInput.addEventListener("input", () => {
-  const sess = getActiveSession();
-  sess.topic = topicInput.value;
-  persistSessions();
-});
-
-pdfInput.addEventListener("change", () => {
-  const sess = getActiveSession();
-  const file = pdfInput.files && pdfInput.files[0];
-  if (file) {
-    sess.pdfName = file.name;
-    if (sess.title === "جلسة مذاكرة جديدة") {
-      sess.title = file.name.replace(/\.pdf$/i, "");
-      chatTitle.textContent = sess.title;
-    }
-    persistSessions();
-    renderHistory();
-  }
-  updatePdfStatus();
-});
-
-if (imagesInput) {
-  imagesInput.addEventListener("change", () => {
-    const sess = getActiveSession();
-    const imgFiles = imagesInput.files ? Array.from(imagesInput.files) : [];
-    if (imgFiles.length > 0 && sess.title === "جلسة مذاكرة جديدة" && !sess.pdfName) {
-      sess.title = imgFiles[0].name.replace(/\.[^.]+$/, "");
-      chatTitle.textContent = sess.title;
+  if (newChatBtn) {
+    newChatBtn.addEventListener("click", () => {
+      const fresh = createDefaultSession();
+      sessions.unshift(fresh);
+      activeSessionId = fresh.id;
       persistSessions();
-      renderHistory();
-    }
-    updateImagesStatus();
+      renderAll();
+      closeDrawer();
+    });
+  }
+
+  if (topicInput) {
+    topicInput.addEventListener("input", () => {
+      const sess = getActiveSession();
+      if (sess) {
+        sess.topic = topicInput.value;
+        persistSessions();
+      }
+    });
+  }
+
+  if (pdfInput) {
+    pdfInput.addEventListener("change", () => {
+      const file = pdfInput.files && pdfInput.files[0];
+      const sess = getActiveSession();
+      if (file && sess) {
+        sess.pdfName = file.name;
+        persistSessions();
+        renderHistory();
+      }
+      updatePdfStatus();
+    });
+  }
+
+  if (imagesInput) {
+    imagesInput.addEventListener("change", updateImagesStatus);
+  }
+
+  if (quizChip) {
+    quizChip.addEventListener("click", openQuizSetupModal);
+  }
+
+  document.querySelectorAll(".chip[data-prompt]").forEach((chipBtn) => {
+    chipBtn.addEventListener("click", () => {
+      const promptText = chipBtn.getAttribute("data-prompt");
+      if (promptText) sendPrompt(promptText);
+    });
   });
+
+  if (chatForm) {
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (messageInput) sendPrompt(messageInput.value);
+    });
+  }
 }
 
-document.querySelectorAll(".chip[data-prompt]").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    sendPrompt(chip.getAttribute("data-prompt"));
-  });
-});
-
-if (quizChip) {
-  quizChip.addEventListener("click", () => {
-    openQuizSetupModal();
-  });
-}
-
-chatForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  sendPrompt(messageInput.value);
-});
-
-(async function bootstrap() {
+document.addEventListener("DOMContentLoaded", async () => {
   loadSavedTheme();
   loadLocalSessions();
+  bindAppEvents();
   renderAll();
-  await restoreGoogleSessionIfPresent();
+  renderGoogleAccountUI();
   initGoogleSignIn();
-})();
+  await restoreGoogleSessionIfPresent();
+});

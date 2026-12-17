@@ -16,7 +16,10 @@
       href="{{ url_for('static', filename='style.css') }}"
     />
   </head>
-  <body data-google-client-id="{{ google_client_id }}">
+  <body
+    data-google-client-id="{{ google_client_id }}"
+    data-base-path="{{ request.script_root }}"
+  >
     <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
 
     <aside id="nav-drawer" class="nav-drawer" aria-label="القائمة الجانبية">

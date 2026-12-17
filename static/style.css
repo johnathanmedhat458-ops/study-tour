@@ -733,4 +733,158 @@ body {
   padding: 10px 20px;
   border-radius: 9px;
   border: none;
-  font-family: inherit;}
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  background-color: var(--accent);
+  color: var(--accent-text);
+  cursor: pointer;
+  transition: background-color 0.15s, opacity 0.15s;
+}
+
+.quiz-submit-btn:hover:not(:disabled),
+.quiz-next-btn:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.quiz-submit-btn:disabled,
+.quiz-next-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.quiz-feedback {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.quiz-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quiz-settings-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.quiz-pills-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiz-pill-btn {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-panel);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quiz-pill-btn.active {
+  background-color: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+.quiz-sources-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quiz-source-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.quiz-source-badge {
+  margin-right: auto;
+  font-size: 0.74rem;
+  color: var(--accent);
+  background-color: rgba(234, 179, 8, 0.14);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.quiz-settings-hint {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.quiz-result-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+}
+
+.score-ring-wrap {
+  position: relative;
+  width: 156px;
+  height: 156px;
+}
+
+.score-ring-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.score-ring-bg {
+  fill: none;
+  stroke: var(--bg-panel);
+  stroke-width: 12;
+}
+
+.score-ring-fill {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.8s ease;
+}
+
+.score-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.score-percent {
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+.score-fraction {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.score-badge {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
