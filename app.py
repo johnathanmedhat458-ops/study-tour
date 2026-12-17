@@ -7,7 +7,6 @@ from io import BytesIO
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
 from fastapi.middleware.wsgi import WSGIMiddleware
 from flask import Flask, jsonify, render_template, request
 from google import genai
@@ -537,6 +536,8 @@ with gr.Blocks(title="Study Tour") as demo:
         """
     )
 
-fastapi_app = FastAPI(title="Study Tour")
-fastapi_app.mount("/app", WSGIMiddleware(flask_app))
-app = gr.mount_gradio_app(fastapi_app, demo, path="/")
+demo.app.mount("/app", WSGIMiddleware(flask_app))
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 7860))
+    demo.launch(server_name="0.0.0.0", server_port=port)
