@@ -15,7 +15,6 @@ from google.genai import types
 from pypdf import PdfReader
 import gradio as gr
 import spaces
-import uvicorn
 
 load_dotenv()
 
@@ -44,11 +43,11 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 DATA_DIR.mkdir(exist_ok=True)
 USERS_STORE_PATH = DATA_DIR / "user_histories.json"
 
-app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + (15 * 1024 * 1024)
+flask_app = Flask(__name__)
+flask_app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + (15 * 1024 * 1024)
 
 
-@app.errorhandler(413)
+@flask_app.errorhandler(413)
 def file_too_large(_error):
     return jsonify({
         "error": f"حجم الملفات المرفوعة يتجاوز الحد المسموح به وهو {MAX_FILE_MB} MB."
@@ -209,12 +208,12 @@ def detect_language_from_text(text: str) -> str:
     return "en" if en_count > ar_count else "ar"
 
 
-@app.route("/")
+@flask_app.route("/")
 def index():
     return render_template("index.html", google_client_id=GOOGLE_CLIENT_ID)
 
 
-@app.route("/api/auth/google", methods=["POST"])
+@flask_app.route("/api/auth/google", methods=["POST"])
 def api_auth_google():
     try:
         body = request.get_json(silent=True) or {}
@@ -252,7 +251,7 @@ def api_auth_google():
         return jsonify({"error": f"تعذر التحقق من حساب جوجل: {str(e)}"}), 500
 
 
-@app.route("/api/sync/history", methods=["GET", "POST"])
+@flask_app.route("/api/sync/history", methods=["GET", "POST"])
 def api_sync_history():
     try:
         if request.method == "GET":
@@ -291,7 +290,7 @@ def api_sync_history():
         return jsonify({"error": f"حدث خطأ أثناء مزامنة الهيستوري: {str(e)}"}), 500
 
 
-@app.route("/api/chat", methods=["POST"])
+@flask_app.route("/api/chat", methods=["POST"])
 def api_chat():
     uploaded_name = None
     try:
@@ -383,7 +382,7 @@ def api_chat():
         cleanup_uploaded_file(uploaded_name)
 
 
-@app.route("/api/quiz", methods=["POST"])
+@flask_app.route("/api/quiz", methods=["POST"])
 def api_quiz():
     uploaded_name = None
     try:
@@ -545,10 +544,5 @@ with gr.Blocks(title="Study Tour") as demo:
     )
 
 fastapi_app = FastAPI(title="Study Tour")
-fastapi_app.mount("/app", WSGIMiddleware(app))
-gradio_app = gr.mount_gradio_app(fastapi_app, demo, path="/")
-
-
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 7860))
-    uvicorn.run(gradio_app, host="0.0.0.0", port=port)
+fastapi_app.mount("/app", WSGIMiddleware(flask_app))
+app = gr.mount_gradio_app(fastapi_app, demo, path="/")
