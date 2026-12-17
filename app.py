@@ -14,7 +14,6 @@ from google import genai
 from google.genai import types
 from pypdf import PdfReader
 import gradio as gr
-import spaces
 
 load_dotenv()
 
@@ -522,11 +521,6 @@ def api_quiz():
         return jsonify({"error": f"حدث خطأ أثناء إنشاء الكويز: {str(e)}"}), 500
     finally:
         cleanup_uploaded_file(uploaded_name)
-
-
-@spaces.GPU(duration=10)
-def _gpu_warmup():
-    return "ZeroGPU ready"
 
 
 with gr.Blocks(title="Study Tour") as demo:
