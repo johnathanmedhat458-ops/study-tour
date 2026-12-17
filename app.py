@@ -1,13 +1,13 @@
 import json
 import os
 import tempfile
+import threading
 import urllib.parse
 import urllib.request
 from io import BytesIO
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi.middleware.wsgi import WSGIMiddleware
 from flask import Flask, jsonify, render_template, request
 from google import genai
 from google.genai import types
@@ -41,6 +41,8 @@ ALLOWED_IMAGE_MIMES = {
 DATA_DIR = Path(__file__).resolve().parent / "data"
 DATA_DIR.mkdir(exist_ok=True)
 USERS_STORE_PATH = DATA_DIR / "user_histories.json"
+
+FLASK_INTERNAL_PORT = 7862
 
 flask_app = Flask(__name__)
 flask_app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + (15 * 1024 * 1024)
@@ -523,6 +525,18 @@ def api_quiz():
         cleanup_uploaded_file(uploaded_name)
 
 
+def _run_flask_server():
+    flask_app.run(
+        host="127.0.0.1",
+        port=FLASK_INTERNAL_PORT,
+        threaded=True,
+        use_reloader=False,
+    )
+
+
+threading.Thread(target=_run_flask_server, daemon=True).start()
+
+
 @spaces.GPU(duration=10)
 def _zero_gpu_placeholder():
     return "ok"
@@ -530,19 +544,17 @@ def _zero_gpu_placeholder():
 
 with gr.Blocks(title="Study Tour") as demo:
     gr.HTML(
-        """
+        f"""
         <div style="width: 100%; height: 92vh;">
             <iframe
                 id="study-tour-frame"
-                src="/app/"
+                src="http://127.0.0.1:{FLASK_INTERNAL_PORT}/"
                 style="width: 100%; height: 100%; border: none; border-radius: 12px;"
                 allow="camera; microphone; clipboard-read; clipboard-write"
             ></iframe>
         </div>
         """
     )
-
-demo.app.mount("/app", WSGIMiddleware(flask_app))
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
